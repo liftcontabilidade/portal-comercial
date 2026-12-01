@@ -933,9 +933,10 @@ function fpHtml(j, tipo) {
     const porSemana = (typeof Prospeccao !== 'undefined' && Prospeccao.metas && Prospeccao.metas.leadsSemana) || 500;
     const semanas = tipo === 'semana' ? 1 : (typeof paSemanasNoPeriodo === 'function' ? Math.max(1, paSemanasNoPeriodo({ ...j, tipo: 'mes' })) : 4);
     const metas = { esforco: agora ? Math.max(1, qtd.esforco) : porSemana * semanas };
-    // Meta de cada etapa = quantidade real da etapa anterior × % (a de Esforço é a meta de leads do período)
-    FP_ETAPAS.forEach((e, i) => { if (i) metas[e.k] = qtd[FP_ETAPAS[i - 1].k] * e.meta / 100; });
-    FP_ETAPAS.forEach(e => { metas[e.k] = Math.max(1, Math.ceil(metas[e.k] - 1e-9)); }); // metas em números inteiros
+    // Meta em cascata: Esforço = meta de leads do período; cada etapa = meta da etapa anterior × %
+    // (ex.: 2.000 → 200 → 50 → 45 → 14)
+    FP_ETAPAS.forEach((e, i) => { if (i) metas[e.k] = Math.max(1, Math.round(metas[FP_ETAPAS[i - 1].k] * e.meta / 100)); });
+    FP_ETAPAS.forEach(e => { metas[e.k] = Math.max(1, Math.round(metas[e.k])); }); // metas em números inteiros
     // Formato de funil: cada faixa mais estreita que a de cima (bordas contínuas)
     const larg = [100, 82, 65, 50, 37];
     const fmt = (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
@@ -966,6 +967,6 @@ function fpHtml(j, tipo) {
         <div class="fp-funil">${faixas}</div>
         <div class="tr-legenda">${agora
             ? 'Tempo real: todos os leads do funil "Prospecção ativa" do RD, pela etapa em que estão agora (atualiza sozinho a cada minuto — moveu o card no RD, o funil muda aqui).'
-            : `Leads do funil "Prospecção ativa" do RD criados ${tipo === 'mes' ? 'no mês' : 'na semana'}, pela etapa em que estão agora (atualiza a cada minuto — moveu o card no RD, o funil muda aqui).`} Meta de Esforço = ${porSemana} leads por semana. Meta das outras etapas = quantidade da etapa anterior × a porcentagem. A faixa enche até a meta; verde = meta batida.</div>
+            : `Leads do funil "Prospecção ativa" do RD criados ${tipo === 'mes' ? 'no mês' : 'na semana'}, pela etapa em que estão agora (atualiza a cada minuto — moveu o card no RD, o funil muda aqui).`} Meta de Esforço = ${porSemana} leads por semana. Meta das outras etapas = meta da etapa anterior × a porcentagem. A faixa enche até a meta; verde = meta batida.</div>
     </div>`;
 }
