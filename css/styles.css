@@ -2572,3 +2572,24 @@ button.cn-row:hover, button.cn-row.aberto { background: #F8FAFC; }
 .opp-rd-btn:hover, .opp-rd-btn.aberto { border-color: var(--lift-blue); background: #fff; }
 .opp-detalhe { padding: 8px 14px 14px; background: #F8FAFC; border-top: 1px solid var(--border-subtle); }
 
+
+/* Funil de prospecção ativa (desenho) */
+.fp-card { margin-bottom: 20px; }
+.fp-funil { display: flex; flex-direction: column; gap: 4px; padding: 10px 4px 6px; }
+.fp-linha { display: grid; grid-template-columns: minmax(0, 1fr) 170px; align-items: center; gap: 14px; }
+.fp-faixa-wrap { display: flex; justify-content: center; }
+.fp-faixa { position: relative; height: 64px; background: #DCE6F2; transition: width .6s ease; overflow: hidden; }
+.fp-enche { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #1E4E8C, #2F6BB8); transition: width .6s ease; }
+.fp-faixa.bateu .fp-enche { background: linear-gradient(90deg, #059669, #10B981); }
+.fp-txt { position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #0B2545; text-shadow: 0 0 6px rgba(255,255,255,.9); }
+.fp-faixa .fp-nome { font-size: 15px; font-weight: 800; }
+.fp-faixa .fp-num { font-size: 13px; font-weight: 600; }
+.fp-faixa .fp-num b { font-size: 16px; }
+.fp-conv { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--text-secondary); line-height: 1.35; }
+.fp-conv b { font-size: 18px; color: var(--lift-blue); }
+.fp-conv > div > span { font-weight: 700; color: var(--text-primary); }
+.fp-conv.bom > div > span { color: #059669; }
+.fp-conv.ruim > div > span { color: #DC2626; }
+.fp-seta { font-size: 20px; color: var(--lift-blue); }
+.fp-conv-base b { font-size: 16px; }
+@media (max-width: 700px) { .fp-linha { grid-template-columns: minmax(0, 1fr) 110px; gap: 8px; } .fp-faixa .fp-nome { font-size: 12.5px; } .fp-faixa { height: 56px; } }

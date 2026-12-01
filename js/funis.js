@@ -347,7 +347,7 @@ function renderFunisView() {
     const faltam = escolhidos.some(f => !Funis.dados.has(crmChaveJanela(f.id, j)));
     if (faltam) crmCarregarJanela(j);
     const aviso = Funis.conectorAntigo ? '<div class="tri-erro">O conector está com o código antigo: o Ganho ainda conta pela data de criação. Em ⚙ Configurar, copie o código novo, cole no Apps Script e implante uma <b>Nova versão</b>.</div>' : '';
-    box.innerHTML = aviso + (Funis.erro ? `<div class="tri-erro">${escHtml(Funis.erro)}</div>` : '') + escolhidos.map(f => {
+    box.innerHTML = aviso + (Funis.erro ? `<div class="tri-erro">${escHtml(Funis.erro)}</div>` : '') + fpHtml(j, tipo) + escolhidos.map(f => {
         const d = Funis.dados.get(crmChaveJanela(f.id, j));
         const titulo = `${escHtml(f.nome)} — ${tipo === 'mes' ? escHtml(j.label) : `${trCurta(j.ini)} a ${trCompleta(j.fim)}`}`;
         if (!d) return `<div class="opp-card fn-card"><div class="opp-card-head"><span class="dash-section-title">${titulo}</span></div><div class="home-empty">Carregando…</div></div>`;
@@ -840,4 +840,92 @@ function oppDadosRD(ano) {
         });
     }
     return { porMes, inicio: inicio.slice(0, 7) };
+}
+
+
+/* ==========================================================================
+   FUNIL DE PROSPECÇÃO ATIVA (desenho) — aba Funis
+   Etapas e metas (cada uma sobre a anterior):
+   Esforço/Ligação → Contato 10% → Reunião 25% → Proposta 90% → NC (novo cliente) 30%
+   Cada faixa enche até a meta e o funil cresce conforme a quantidade aumenta.
+   ========================================================================== */
+const FP_ETAPAS = [
+    { k: 'esforco', nome: 'Esforço · Ligação', sub: 'leads trabalhados no período' },
+    { k: 'contato', nome: 'Contato', meta: 10, sub: 'chegaram a "Contatado" ou além', re: /^contatad/ },
+    { k: 'reuniao', nome: 'Reunião', meta: 25, sub: 'chegaram a "Reunião agendada" ou além', re: /reuniao/ },
+    { k: 'proposta', nome: 'Proposta', meta: 90, sub: 'chegaram a "Proposta feita" ou além', re: /proposta/ },
+    { k: 'nc', nome: 'NC', meta: 30, sub: 'novos clientes (ganhos)' }
+];
+const fpFunis = () => (Funis.funis || []).filter(f => /prospec/i.test(f.nome || ''));
+
+function fpContar(j) {
+    const funis = fpFunis();
+    if (!funis.length) return null;
+    const qtd = { esforco: 0, contato: 0, reuniao: 0, proposta: 0, nc: 0 };
+    for (const f of funis) {
+        const d = Funis.dados.get(crmChaveJanela(f.id, j));
+        if (!d) return null;
+        const etapas = [...(f.etapas || [])].sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
+        const pos = (re) => { const i = etapas.findIndex(e => re.test(crmSemAcento(e.nome))); return i < 0 ? Infinity : i; };
+        const idx = Object.fromEntries(FP_ETAPAS.filter(e => e.re).map(e => [e.k, pos(e.re)]));
+        d.lista.forEach(n => {
+            qtd.esforco++;
+            const ganha = n.ganha === true;
+            const i = etapas.findIndex(e => String(e.id) === String(n.etapa));
+            ['contato', 'reuniao', 'proposta'].forEach(k => { if (ganha || i >= idx[k]) qtd[k]++; });
+            if (ganha) qtd.nc++;
+        });
+    }
+    return qtd;
+}
+
+function fpHtml(j, tipo) {
+    const funis = fpFunis();
+    if (!funis.length) return '';
+    const qtd = fpContar(j);
+    const titulo = `Funil de prospecção ativa — ${tipo === 'mes' ? escHtml(j.label) : `${trCurta(j.ini)} a ${trCompleta(j.fim)}`}`;
+    if (!qtd) {
+        crmCarregarJanela(j, false, fpFunis);
+        return `<div class="opp-card fp-card"><div class="opp-card-head"><span class="dash-section-title">${titulo}</span></div><div class="home-empty">Carregando…</div></div>`;
+    }
+    // Meta do Esforço: leads por semana (aba Prospecção Ativa, padrão 500) × semanas do período
+    const porSemana = (typeof Prospeccao !== 'undefined' && Prospeccao.metas && Prospeccao.metas.leadsSemana) || 500;
+    const semanas = tipo === 'semana' ? 1 : (typeof paSemanasNoPeriodo === 'function' ? Math.max(1, paSemanasNoPeriodo({ ...j, tipo: 'mes' })) : 4);
+    const metas = { esforco: porSemana * semanas };
+    FP_ETAPAS.forEach((e, i) => { if (i) metas[e.k] = metas[FP_ETAPAS[i - 1].k] * e.meta / 100; });
+    FP_ETAPAS.forEach(e => { metas[e.k] = Math.max(1, Math.ceil(metas[e.k] - 1e-9)); }); // metas em números inteiros
+    // Largura de cada faixa: cresce com a quantidade (raiz quadrada para as etapas pequenas aparecerem)
+    const ref = Math.max(metas.esforco, qtd.esforco, 1);
+    const MIN = 26, MAX = 100;
+    const largura = (v) => MIN + (MAX - MIN) * Math.sqrt(Math.min(1, v / ref));
+    const larg = FP_ETAPAS.map(e => largura(qtd[e.k]));
+    // Mantém o formato de funil (cada faixa no máximo do tamanho da de cima)
+    for (let i = 1; i < larg.length; i++) larg[i] = Math.min(larg[i], larg[i - 1]);
+    const fmt = (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+    const faixas = FP_ETAPAS.map((e, i) => {
+        const v = qtd[e.k], meta = metas[e.k];
+        const prog = meta ? Math.min(100, v / meta * 100) : 0;
+        const bateu = meta > 0 && v >= meta;
+        const prox = i < FP_ETAPAS.length - 1 ? larg[i + 1] : larg[i] * 0.86;
+        const recuo = Math.max(0, (larg[i] - prox) / 2 / larg[i] * 100);
+        const anterior = i ? qtd[FP_ETAPAS[i - 1].k] : 0;
+        const real = i && anterior ? v / anterior * 100 : null;
+        const lado = i ? `<div class="fp-conv ${real === null ? '' : real >= e.meta ? 'bom' : 'ruim'}">
+                <span class="fp-seta">↳</span>
+                <div><b>${e.meta}%</b> <small>meta</small><br><span>${real === null ? '—' : fmt(real) + '%'} <small>real</small></span></div>
+            </div>` : `<div class="fp-conv fp-conv-base"><div><b>${fmt(meta)}</b> <small>meta de leads</small><br><span><small>${porSemana}/semana${semanas > 1 ? ` × ${semanas}` : ''}</small></span></div></div>`;
+        return `<div class="fp-linha">
+            <div class="fp-faixa-wrap"><div class="fp-faixa fp-${e.k}${bateu ? ' bateu' : ''}" style="width:${larg[i]}%; clip-path: polygon(0 0, 100% 0, ${100 - recuo}% 100%, ${recuo}% 100%);" title="${escHtml(e.sub)}">
+                <div class="fp-enche" style="width:${prog}%"></div>
+                <div class="fp-txt"><span class="fp-nome">${e.nome}</span><span class="fp-num"><b>${v}</b> / ${fmt(meta)}${bateu ? ' ✓' : ''}</span></div>
+            </div></div>
+            ${lado}
+        </div>`;
+    }).join('');
+    return `<div class="opp-card fp-card">
+        <div class="opp-card-head fn-head"><span class="dash-section-title">${titulo}</span>
+            <span class="fn-resumo">A faixa enche até a meta da etapa · o funil cresce conforme a quantidade</span></div>
+        <div class="fp-funil">${faixas}</div>
+        <div class="tr-legenda">Dados do funil "Prospecção ativa" do RD (negociações criadas no período). Meta de cada etapa = quantidade da etapa anterior × a porcentagem. Verde = meta batida.</div>
+    </div>`;
 }
