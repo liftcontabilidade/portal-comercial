@@ -347,10 +347,12 @@ function renderFunisView() {
     const faltam = escolhidos.some(f => !Funis.dados.has(crmChaveJanela(f.id, j)));
     if (faltam) crmCarregarJanela(j);
     const aviso = Funis.conectorAntigo ? '<div class="tri-erro">O conector está com o código antigo: o Ganho ainda conta pela data de criação. Em ⚙ Configurar, copie o código novo, cole no Apps Script e implante uma <b>Nova versão</b>.</div>' : '';
-    box.innerHTML = aviso + (Funis.erro ? `<div class="tri-erro">${escHtml(Funis.erro)}</div>` : '') + fpHtml(j, tipo) + escolhidos.map(f => {
+    box.innerHTML = aviso + (Funis.erro ? `<div class="tri-erro">${escHtml(Funis.erro)}</div>` : '') + escolhidos.map(f => {
+        // O desenho do funil de prospecção vem logo abaixo da tabela do funil "Prospecção ativa"
+        const depois = /prospec/i.test(f.nome || '') ? fpHtml(j, tipo) : '';
         const d = Funis.dados.get(crmChaveJanela(f.id, j));
         const titulo = `${escHtml(f.nome)} — ${tipo === 'mes' ? escHtml(j.label) : `${trCurta(j.ini)} a ${trCompleta(j.fim)}`}`;
-        if (!d) return `<div class="opp-card fn-card"><div class="opp-card-head"><span class="dash-section-title">${titulo}</span></div><div class="home-empty">Carregando…</div></div>`;
+        if (!d) return `<div class="opp-card fn-card"><div class="opp-card-head"><span class="dash-section-title">${titulo}</span></div><div class="home-empty">Carregando…</div></div>` + depois;
         const r = crmMontarFunil(f, d.lista, d.ganhas || []);
         const separa = crmSeparaOrigem(f);
         const cab = separa ? '<th>Orgânico</th><th>Tráfego Pago</th>' : `<th>${escHtml(f.nome)}</th>`;
@@ -369,8 +371,8 @@ function renderFunisView() {
                 <thead><tr><th class="tr-metrica">Etapa</th>${cab}<th class="fn-perca-th">Perca</th><th>Total</th><th>Conversão Fechamento (%)</th></tr></thead>
                 <tbody>${linhas}</tbody></table></div>
             <div class="tr-legenda">A coluna Perca não é uma etapa do funil: indica quantas negociações foram perdidas em cada etapa. Clique numa etapa para ver as negociações.</div>
-        </div>`;
-    }).join('');
+        </div>` + depois;
+    }).join('') + (escolhidos.some(f => /prospec/i.test(f.nome || '')) ? '' : fpHtml(j, tipo));
 }
 
 // Lista das negociações de uma etapa: uma embaixo da outra, com a origem ao lado.
