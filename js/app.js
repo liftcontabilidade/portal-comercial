@@ -9,11 +9,12 @@ const AppState = {
     saidas: [],
     oportunidadesLeads: {},
     currentView: 'overview',
-    selectedYearClientes: 2026,
+    // Sempre abre no mês/ano de hoje
+    selectedYearClientes: new Date().getFullYear(),
     activeClientesTab: 'fechados', // 'fechados' ou 'saidas'
-    selectedYearDados: 2026,
-    selectedYearOportunidades: 2026,
-    selectedMonthOverview: '11/2026',
+    selectedYearDados: new Date().getFullYear(),
+    selectedYearOportunidades: new Date().getFullYear(),
+    selectedMonthOverview: `${String(new Date().getMonth() + 1).padStart(2, '0')}/${new Date().getFullYear()}`,
     searchQueryClientes: '',
     searchQuerySaidas: '',
     filterSegmento: '',
@@ -1519,7 +1520,7 @@ function calculateMonthlyDataForYear(year, _semAnoAnterior = false) {
         const ltvMedio = ltvMeses;
 
         // Se for um mês futuro com zero movimentações, mantém consistente
-        const hasData = entradasNoMes > 0 || saidasNoMes > 0 || (idx <= 10 && year === 2026);
+        const hasData = entradasNoMes > 0 || saidasNoMes > 0 || year < new Date().getFullYear() || (year === new Date().getFullYear() && idx <= new Date().getMonth());
 
         rows.push({
             competencia: competencia,
@@ -3195,7 +3196,7 @@ function syncToGoogleSheets(customUrl = null, showExplicitToast = false) {
     if (!webhookUrl) return;
 
     // Constrói payload completo com tudo do portal
-    const ano = 2026;
+    const ano = AppState.selectedYearDados || new Date().getFullYear();
     const reportDados = calculateMonthlyDataForYear(ano);
     const leadsAno = (AppState.oportunidadesLeads && AppState.oportunidadesLeads[ano]) || (DEFAULT_OPORTUNIDADES_ANO && DEFAULT_OPORTUNIDADES_ANO[2026]) || {};
 
@@ -3241,7 +3242,7 @@ function syncToGoogleSheets(customUrl = null, showExplicitToast = false) {
 
 function copyTableDataToClipboard(tipo) {
     let tsv = '';
-    const ano = 2026;
+    const ano = tipo === 'dados' ? AppState.selectedYearDados : AppState.selectedYearClientes;
 
     if (tipo === 'clientes') {
         tsv = "Número do Contrato\tNome / Razão Social\tSegmento\tMês da Entrada\tData da Entrada\tContrato Assinado\tTicket Mensal (R$)\r\n";
