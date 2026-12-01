@@ -491,7 +491,9 @@ function setupFunis() {
     crmCarregarLocal();
     painel.addEventListener('click', (e) => {
         if (e.target.closest('[data-fn-config]')) return crmAbrirConfig();
-        if (e.target.closest('[data-fn-sync]')) { crmCarregarJanela(funisJanelaAtual(), true); return renderFunisView(); }
+        const modo = e.target.closest('[data-fp-modo]');
+        if (modo) { AppState.fpModo = modo.dataset.fpModo; return renderFunisView(); }
+        if (e.target.closest('[data-fn-sync]')) { crmCarregarJanela(funisJanelaAtual(), true); if (fpModo() === 'agora') fpBuscarAgora(true); return renderFunisView(); }
         const linha = e.target.closest('[data-fn-linha]');
         if (linha) { const k = linha.dataset.fnLinha; Funis.abertos.has(k) ? Funis.abertos.delete(k) : Funis.abertos.add(k); renderFunisView(); }
     });
@@ -858,12 +860,12 @@ const FP_ETAPAS = [
 ];
 const fpFunis = () => (Funis.funis || []).filter(f => /prospec/i.test(f.nome || ''));
 
-function fpContar(j) {
+function fpContar(j, agora = false) {
     const funis = fpFunis();
     if (!funis.length) return null;
     const qtd = { esforco: 0, contato: 0, reuniao: 0, proposta: 0, nc: 0 };
     for (const f of funis) {
-        const d = Funis.dados.get(crmChaveJanela(f.id, j));
+        const d = agora ? (Funis.fpAgora && Funis.fpAgora.porFunil[f.id] ? { lista: Funis.fpAgora.porFunil[f.id] } : null) : Funis.dados.get(crmChaveJanela(f.id, j));
         if (!d) return null;
         const etapas = [...(f.etapas || [])].sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
         const pos = (re) => { const i = etapas.findIndex(e => re.test(crmSemAcento(e.nome))); return i < 0 ? Infinity : i; };
@@ -879,20 +881,55 @@ function fpContar(j) {
     return qtd;
 }
 
+/* Tempo real: todas as negociações do funil, buscadas de novo a cada minuto enquanto a aba Funis está aberta */
+const FP_TEMPO_REAL = 60 * 1000;
+async function fpBuscarAgora(forcar = false) {
+    const funis = fpFunis();
+    if (!funis.length || Funis.fpBuscando) return;
+    if (!forcar && Funis.fpAgora && Date.now() - Funis.fpAgora.em < FP_TEMPO_REAL - 2000) return;
+    Funis.fpBuscando = true;
+    try {
+        const porFunil = {};
+        await Promise.all(funis.map(async f => {
+            const r = await crmChamar({ acao: 'negociacoes', funil: f.id, inicio: '2015-01-01', fim: trIso(new Date()) });
+            porFunil[f.id] = (r.negociacoes || []).map(crmRotular);
+        }));
+        const antes = Funis.fpAgora ? JSON.stringify(fpContar(null, true)) : '';
+        Funis.fpAgora = { em: Date.now(), porFunil };
+        Funis.fpErro = '';
+        if (AppState.currentView === 'funis' && fpModo() === 'agora') {
+            if (antes !== JSON.stringify(fpContar(null, true))) renderFunisView();
+            else { const h = document.getElementById('fp-hora'); if (h) h.textContent = fpHora(); }
+        }
+    } catch (e) {
+        Funis.fpErro = e.message || String(e);
+        if (AppState.currentView === 'funis') renderFunisView();
+    } finally { Funis.fpBuscando = false; }
+}
+const fpModo = () => AppState.fpModo || 'agora';
+const fpHora = () => Funis.fpAgora ? `atualizado às ${new Date(Funis.fpAgora.em).toLocaleTimeString('pt-BR')}` : 'buscando…';
+setInterval(() => { if (AppState.currentView === 'funis' && fpModo() === 'agora' && !document.hidden && crmConectado() && Funis.funis) fpBuscarAgora(true); }, FP_TEMPO_REAL);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && AppState.currentView === 'funis' && fpModo() === 'agora' && Funis.funis) fpBuscarAgora(); });
+
 function fpHtml(j, tipo) {
     const funis = fpFunis();
     if (!funis.length) return '';
-    const qtd = fpContar(j);
-    const titulo = `Funil de prospecção ativa — ${tipo === 'mes' ? escHtml(j.label) : `${trCurta(j.ini)} a ${trCompleta(j.fim)}`}`;
+    const agora = fpModo() === 'agora';
+    const qtd = fpContar(j, agora);
+    const titulo = `Funil de prospecção ativa — ${agora ? 'tempo real' : tipo === 'mes' ? escHtml(j.label) : `${trCurta(j.ini)} a ${trCompleta(j.fim)}`}`;
+    const modos = `<div class="tr-tipos fp-modos">${[['agora', 'Tempo real'], ['periodo', tipo === 'mes' ? 'Leads do mês' : 'Leads da semana']].map(([k, t]) => `<button type="button" data-fp-modo="${k}"${k === fpModo() ? ' class="active"' : ''}>${t}</button>`).join('')}</div>`;
+    if (agora) fpBuscarAgora();
     if (!qtd) {
-        crmCarregarJanela(j, false, fpFunis);
-        return `<div class="opp-card fp-card"><div class="opp-card-head"><span class="dash-section-title">${titulo}</span></div><div class="home-empty">Carregando…</div></div>`;
+        if (!agora) crmCarregarJanela(j, false, fpFunis);
+        return `<div class="opp-card fp-card"><div class="opp-card-head fn-head"><span class="dash-section-title">${titulo}</span>${modos}</div>${Funis.fpErro && agora ? `<div class="tri-erro">${escHtml(Funis.fpErro)}</div>` : '<div class="home-empty">Carregando…</div>'}</div>`;
     }
-    // Meta do Esforço: leads por semana (aba Prospecção Ativa, padrão 500) × semanas do período
+    // Meta do Esforço: no período, leads por semana (aba Prospecção Ativa, padrão 500) × semanas;
+    // em tempo real, o próprio total de leads do funil
     const porSemana = (typeof Prospeccao !== 'undefined' && Prospeccao.metas && Prospeccao.metas.leadsSemana) || 500;
     const semanas = tipo === 'semana' ? 1 : (typeof paSemanasNoPeriodo === 'function' ? Math.max(1, paSemanasNoPeriodo({ ...j, tipo: 'mes' })) : 4);
-    const metas = { esforco: porSemana * semanas };
-    FP_ETAPAS.forEach((e, i) => { if (i) metas[e.k] = metas[FP_ETAPAS[i - 1].k] * e.meta / 100; });
+    const metas = { esforco: agora ? Math.max(1, qtd.esforco) : porSemana * semanas };
+    // Tempo real: meta = quantidade real da etapa anterior × % · Período: cascata a partir da meta de leads
+    FP_ETAPAS.forEach((e, i) => { if (i) metas[e.k] = (agora ? qtd[FP_ETAPAS[i - 1].k] : metas[FP_ETAPAS[i - 1].k]) * e.meta / 100; });
     FP_ETAPAS.forEach(e => { metas[e.k] = Math.max(1, Math.ceil(metas[e.k] - 1e-9)); }); // metas em números inteiros
     // Largura de cada faixa: cresce com a quantidade (raiz quadrada para as etapas pequenas aparecerem)
     const ref = Math.max(metas.esforco, qtd.esforco, 1);
@@ -913,19 +950,22 @@ function fpHtml(j, tipo) {
         const lado = i ? `<div class="fp-conv ${real === null ? '' : real >= e.meta ? 'bom' : 'ruim'}">
                 <span class="fp-seta">↳</span>
                 <div><b>${e.meta}%</b> <small>meta</small><br><span>${real === null ? '—' : fmt(real) + '%'} <small>real</small></span></div>
-            </div>` : `<div class="fp-conv fp-conv-base"><div><b>${fmt(meta)}</b> <small>meta de leads</small><br><span><small>${porSemana}/semana${semanas > 1 ? ` × ${semanas}` : ''}</small></span></div></div>`;
+            </div>` : agora ? `<div class="fp-conv fp-conv-base"><div><b>${fmt(v)}</b> <small>leads no funil</small><br><span><small>todos os leads do RD</small></span></div></div>`
+              : `<div class="fp-conv fp-conv-base"><div><b>${fmt(meta)}</b> <small>meta de leads</small><br><span><small>${porSemana}/semana${semanas > 1 ? ` × ${semanas}` : ''}</small></span></div></div>`;
         return `<div class="fp-linha">
             <div class="fp-faixa-wrap"><div class="fp-faixa fp-${e.k}${bateu ? ' bateu' : ''}" style="width:${larg[i]}%; clip-path: polygon(0 0, 100% 0, ${100 - recuo}% 100%, ${recuo}% 100%);" title="${escHtml(e.sub)}">
                 <div class="fp-enche" style="width:${prog}%"></div>
-                <div class="fp-txt"><span class="fp-nome">${e.nome}</span><span class="fp-num"><b>${v}</b> / ${fmt(meta)}${bateu ? ' ✓' : ''}</span></div>
+                <div class="fp-txt"><span class="fp-nome">${e.nome}</span><span class="fp-num"><b>${v}</b>${agora && !i ? '' : ` / ${fmt(meta)}${bateu ? ' ✓' : ''}`}</span></div>
             </div></div>
             ${lado}
         </div>`;
     }).join('');
     return `<div class="opp-card fp-card">
         <div class="opp-card-head fn-head"><span class="dash-section-title">${titulo}</span>
-            <span class="fn-resumo">A faixa enche até a meta da etapa · o funil cresce conforme a quantidade</span></div>
+            <span class="fp-topo-dir">${agora ? `<span class="tr-meta-pill ok"><i></i><span id="fp-hora">${fpHora()}</span></span>` : ''}${modos}</span></div>
         <div class="fp-funil">${faixas}</div>
-        <div class="tr-legenda">Dados do funil "Prospecção ativa" do RD (negociações criadas no período). Meta de cada etapa = quantidade da etapa anterior × a porcentagem. Verde = meta batida.</div>
+        <div class="tr-legenda">${agora
+            ? 'Tempo real: todos os leads do funil "Prospecção ativa" do RD, pela etapa em que estão agora (atualiza sozinho a cada minuto — moveu o card no RD, o funil muda aqui).'
+            : 'Leads do funil "Prospecção ativa" criados no período, pela etapa em que estão agora.'} Meta de cada etapa = quantidade da etapa anterior × a porcentagem. A faixa enche até a meta; verde = meta batida.</div>
     </div>`;
 }

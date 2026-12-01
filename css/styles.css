@@ -2593,3 +2593,4 @@ button.cn-row:hover, button.cn-row.aberto { background: #F8FAFC; }
 .fp-seta { font-size: 20px; color: var(--lift-blue); }
 .fp-conv-base b { font-size: 16px; }
 @media (max-width: 700px) { .fp-linha { grid-template-columns: minmax(0, 1fr) 110px; gap: 8px; } .fp-faixa .fp-nome { font-size: 12.5px; } .fp-faixa { height: 56px; } }
+.fp-topo-dir { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
