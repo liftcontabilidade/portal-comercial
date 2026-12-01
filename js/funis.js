@@ -967,8 +967,6 @@ function fpHtml(j, tipo) {
         <div class="opp-card-head fn-head"><span class="dash-section-title">${titulo}</span>
             <span class="fp-topo-dir"><span class="tr-meta-pill ok"><i></i><span>atualiza a cada minuto${Funis.ultima ? ` · ${new Date(Funis.ultima).toLocaleTimeString('pt-BR')}` : ''}</span></span></span></div>
         <div class="fp-funil">${faixas}</div>
-        <div class="tr-legenda">${agora
-            ? 'Tempo real: todos os leads do funil "Prospecção ativa" do RD, pela etapa em que estão agora (atualiza sozinho a cada minuto — moveu o card no RD, o funil muda aqui).'
-            : `Leads do funil "Prospecção ativa" do RD criados ${tipo === 'mes' ? 'no mês' : 'na semana'}, pela etapa em que estão agora (atualiza a cada minuto — moveu o card no RD, o funil muda aqui).`} Meta de Esforço = ${porSemana} leads por semana. Meta das outras etapas = meta da etapa anterior × a porcentagem. A faixa enche até a meta; verde = meta batida.</div>
+
     </div>`;
 }
