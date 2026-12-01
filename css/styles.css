@@ -2575,7 +2575,8 @@ button.cn-row:hover, button.cn-row.aberto { background: #F8FAFC; }
 
 /* Funil de prospecção ativa (desenho) */
 .fp-card { margin-bottom: 20px; }
-.fp-funil { display: flex; flex-direction: column; gap: 4px; padding: 10px 4px 6px; }
+.fp-funil { display: flex; flex-direction: column; gap: 3px; padding: 10px 4px 6px; }
+.fp-faixa-wrap { max-width: 720px; width: 100%; margin: 0 auto; }
 .fp-linha { display: grid; grid-template-columns: minmax(0, 1fr) 170px; align-items: center; gap: 14px; }
 .fp-faixa-wrap { display: flex; justify-content: center; }
 .fp-faixa { position: relative; height: 64px; background: #DCE6F2; transition: width .6s ease; overflow: hidden; }

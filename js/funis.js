@@ -931,19 +931,14 @@ function fpHtml(j, tipo) {
     // Tempo real: meta = quantidade real da etapa anterior × % · Período: cascata a partir da meta de leads
     FP_ETAPAS.forEach((e, i) => { if (i) metas[e.k] = (agora ? qtd[FP_ETAPAS[i - 1].k] : metas[FP_ETAPAS[i - 1].k]) * e.meta / 100; });
     FP_ETAPAS.forEach(e => { metas[e.k] = Math.max(1, Math.ceil(metas[e.k] - 1e-9)); }); // metas em números inteiros
-    // Largura de cada faixa: cresce com a quantidade (raiz quadrada para as etapas pequenas aparecerem)
-    const ref = Math.max(metas.esforco, qtd.esforco, 1);
-    const MIN = 26, MAX = 100;
-    const largura = (v) => MIN + (MAX - MIN) * Math.sqrt(Math.min(1, v / ref));
-    const larg = FP_ETAPAS.map(e => largura(qtd[e.k]));
-    // Mantém o formato de funil (cada faixa no máximo do tamanho da de cima)
-    for (let i = 1; i < larg.length; i++) larg[i] = Math.min(larg[i], larg[i - 1]);
+    // Formato de funil: cada faixa mais estreita que a de cima (bordas contínuas)
+    const larg = [100, 82, 65, 50, 37];
     const fmt = (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
     const faixas = FP_ETAPAS.map((e, i) => {
         const v = qtd[e.k], meta = metas[e.k];
         const prog = meta ? Math.min(100, v / meta * 100) : 0;
         const bateu = meta > 0 && v >= meta;
-        const prox = i < FP_ETAPAS.length - 1 ? larg[i + 1] : larg[i] * 0.86;
+        const prox = i < FP_ETAPAS.length - 1 ? larg[i + 1] : 26;
         const recuo = Math.max(0, (larg[i] - prox) / 2 / larg[i] * 100);
         const anterior = i ? qtd[FP_ETAPAS[i - 1].k] : 0;
         const real = i && anterior ? v / anterior * 100 : null;
